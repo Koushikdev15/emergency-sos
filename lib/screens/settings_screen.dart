@@ -16,16 +16,12 @@ class SettingsScreen extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         children: [
           _buildSectionHeader("General"),
-          _buildSwitchTile("SOS Engine", true, (val) {}),
-          _buildActionTile("Vibration Test", Icons.vibration, () {
-             // To be implemented: MethodChannel to trigger vibration
-             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Vibration Test Triggered")));
-          }),
+          // Changed: Removed Vibration Test button and Sensitivity slider as requested.
           
           const SizedBox(height: 20),
-          _buildSectionHeader("Sensor Configuration"),
-          _buildSliderTile("Sensitivity", 0.7),
+          // _buildSectionHeader("Sensor Configuration"), // Section removed as it's empty
           
+
           const SizedBox(height: 20),
           Container(
             padding: const EdgeInsets.all(16),

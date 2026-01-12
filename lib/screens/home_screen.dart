@@ -191,18 +191,15 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
               ),
               const SizedBox(height: 40),
 
-              // --- Bottom Stats ---
+              // --- Bottom Actions ---
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 20),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
-                    _buildStatusItem(Icons.wifi_off, "Offline Ready", Colors.greenAccent),
-                    Container(width: 1, height: 40, color: Colors.white10),
-                    GestureDetector(
-                        onTap: () => Navigator.pushNamed(context, '/contacts'),
-                         child: _buildStatusItem(Icons.group_add, "Manage Contacts", Colors.blueAccent)
-                    ),
+                    _buildActionButton(context, Icons.history, "History", '/history', Colors.orangeAccent),
+                    _buildActionButton(context, Icons.group, "Contacts", '/contacts', Colors.blueAccent),
+                    _buildActionButton(context, Icons.map, "Nearby", '/nearby', Colors.greenAccent),
                   ],
                 ),
               ),
@@ -213,6 +210,30 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     );
   }
 
+  Widget _buildActionButton(BuildContext context, IconData icon, String label, String route, Color color) {
+    return GestureDetector(
+      onTap: () => Navigator.pushNamed(context, route),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: color.withOpacity(0.2),
+              shape: BoxShape.circle,
+              border: Border.all(color: color.withOpacity(0.5)),
+            ),
+            child: Icon(icon, color: color, size: 24),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            label,
+            style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w500),
+          ),
+        ],
+      ),
+    );
+  }
   Widget _buildRing(double size, double opacity) {
     return AnimatedBuilder(
       animation: _controller,

@@ -38,6 +38,10 @@ dependencies:
   shared_preferences: ^2.5.4
   geolocator: ^14.0.2
   google_fonts: ^7.0.0
+  # New Dependencies
+  http: ^1.2.0
+  url_launcher: ^6.2.0
+  intl: ^0.19.0
 
 dev_dependencies:
   flutter_test:

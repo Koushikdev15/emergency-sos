@@ -22,6 +22,11 @@ import android.os.Vibrator
 import android.telephony.SmsManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class StaySafeService : Service(), SensorEventListener, LocationListener {
 
@@ -44,6 +49,7 @@ class StaySafeService : Service(), SensorEventListener, LocationListener {
     // Config
     private val PREFS_NAME = "FlutterSharedPreferences"
     private val KEY_CONTACTS = "flutter.saved_contacts" // Flutter SharedPrefs prefix 'flutter.'
+    private val KEY_HISTORY = "flutter.sos_history" // New key for history
 
     companion object {
         const val CHANNEL_ID = "StaySafeChannel"
@@ -130,19 +136,20 @@ class StaySafeService : Service(), SensorEventListener, LocationListener {
         if (z > threshold) {
             val now = System.currentTimeMillis()
             
-            if (isConfirming) {
-                // Cancel SOS
-                if (now - confirmationStartTime < 5000) {
+            // Check for Double Tap (100ms - 400ms gap)
+            if (now - lastTapTime < 400 && now - lastTapTime > 100) {
+                lastTapTime = 0 // Reset
+                
+                if (isConfirming) {
+                    // If already confirming, Double Tap CANCELS
                     cancelSOS()
+                } else {
+                    // If idle, Double Tap STARTS
+                    startConfirmation()
                 }
             } else {
-                // Trigger Double Tap
-                if (now - lastTapTime < 400 && now - lastTapTime > 100) {
-                    startConfirmation()
-                    lastTapTime = 0
-                } else {
-                    lastTapTime = now
-                }
+                // First tap registered
+                lastTapTime = now
             }
         }
     }
@@ -152,28 +159,28 @@ class StaySafeService : Service(), SensorEventListener, LocationListener {
         isConfirming = true
         confirmationStartTime = System.currentTimeMillis()
         
-        // Vibrate for 5 seconds (Pattern: 0 delay, 5000 duration)
-        // Or simpler pattern: On for 500ms, Off 100ms...
-        val pattern = longArrayOf(0, 500, 100, 500, 100, 500, 100, 500, 100, 500, 100, 500, 100, 500)
+        // Vibrate continuously for 10 seconds
+        val duration = 10000L
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            vibrator.vibrate(VibrationEffect.createWaveform(pattern, -1))
+            vibrator.vibrate(VibrationEffect.createOneShot(duration, VibrationEffect.DEFAULT_AMPLITUDE))
         } else {
             @Suppress("DEPRECATION")
-            vibrator.vibrate(pattern, -1)
+            vibrator.vibrate(duration)
         }
 
-        // Schedule execution after 5s if not cancelled
+        // Schedule execution after 10s if not cancelled
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
             if (isConfirming) {
                 executeSOS()
             }
-        }, 5000)
+        }, duration)
     }
 
     private fun cancelSOS() {
         Log.d(TAG, "SOS Cancelled by user.")
         isConfirming = false
         vibrator.cancel()
+        logHistoryEvent(null, "Cancelled")
     }
 
     private fun executeSOS() {
@@ -182,8 +189,9 @@ class StaySafeService : Service(), SensorEventListener, LocationListener {
         sosActive = true
         vibrator.cancel()
 
-        // 1. Send Immediate Alert (Panic Message)
-        sendSMS(null)
+        // 1. Send Immediate Alert (Panic Message) - 5 times
+        sendSMS(null, repeatCount = 5)
+        logHistoryEvent(null, "Sent") // Log initial send
 
         // 2. Request High Accuracy Location for Follow-up
         try {
@@ -193,7 +201,7 @@ class StaySafeService : Service(), SensorEventListener, LocationListener {
             if (lastLocation != null) {
                 // If we have a reasonably recent location (e.g. < 5 min), send it immediately too
                 if (System.currentTimeMillis() - lastLocation.time < 300000) {
-                     sendSMS(lastLocation)
+                     sendSMS(lastLocation, repeatCount = 5)
                 }
             }
             
@@ -208,15 +216,17 @@ class StaySafeService : Service(), SensorEventListener, LocationListener {
 
     override fun onLocationChanged(location: Location) {
         Log.d(TAG, "Location received: ${location.latitude}, ${location.longitude}")
-        sendSMS(location)
+        sendSMS(location, repeatCount = 5)
+        logHistoryEvent(location, "Location Update") // Log location update
         locationManager.removeUpdates(this) 
         sosActive = false 
     }
     
-    private fun sendSMS(location: Location?) {
+    private fun sendSMS(location: Location?, repeatCount: Int) {
         val contactsString = prefs.getString(KEY_CONTACTS, "") ?: ""
         if (contactsString.isEmpty()) {
             Log.e(TAG, "No contacts found to send SOS.")
+            logHistoryEvent(location, "Failed (No Contacts)")
             return
         }
 
@@ -233,15 +243,48 @@ class StaySafeService : Service(), SensorEventListener, LocationListener {
             "SOS! Emergency triggered. Fetching precise location..."
         }
 
-        for (contact in contacts) {
-            if (contact.isNotBlank()) {
-                try {
-                    smsManager.sendTextMessage(contact.trim(), null, message, null, null)
-                    Log.d(TAG, "SMS sent to $contact: $message")
-                } catch (e: Exception) {
-                    Log.e(TAG, "Failed to send to $contact", e)
+        // Send 'repeatCount' times (e.g., 5 times)
+        for (i in 1..repeatCount) {
+            for (contact in contacts) {
+                if (contact.isNotBlank()) {
+                    try {
+                        smsManager.sendTextMessage(contact.trim(), null, message, null, null)
+                        Log.d(TAG, "SMS ($i/$repeatCount) sent to $contact: $message")
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Failed to send to $contact", e)
+                    }
                 }
             }
+        }
+    }
+
+    private fun logHistoryEvent(location: Location?, status: String) {
+        try {
+            val existingHistory = prefs.getString(KEY_HISTORY, "[]") ?: "[]"
+            val jsonArray = JSONArray(existingHistory)
+
+            val event = JSONObject()
+            val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
+            event.put("timestamp", sdf.format(Date()))
+            event.put("status", status)
+            
+            if (location != null) {
+                event.put("lat", location.latitude)
+                event.put("lon", location.longitude)
+                event.put("map_url", "https://www.openstreetmap.org/?mlat=${location.latitude}&mlon=${location.longitude}")
+            } else {
+                event.put("lat", 0.0)
+                event.put("lon", 0.0)
+                event.put("map_url", "")
+            }
+
+            jsonArray.put(event)
+            
+            prefs.edit().putString(KEY_HISTORY, jsonArray.toString()).apply()
+            Log.d(TAG, "Logged History Event: $status")
+
+        } catch (e: Exception) {
+            Log.e(TAG, "Error logging history", e)
         }
     }
 

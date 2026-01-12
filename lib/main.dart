@@ -3,6 +3,8 @@ import 'package:google_fonts/google_fonts.dart';
 import 'screens/home_screen.dart';
 import 'screens/contacts_screen.dart';
 import 'screens/settings_screen.dart';
+import 'screens/history_screen.dart';
+import 'screens/nearby_places_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -35,6 +37,8 @@ class MyApp extends StatelessWidget {
         '/': (context) => const HomeScreen(),
         '/contacts': (context) => const ContactsScreen(),
         '/settings': (context) => const SettingsScreen(),
+        '/history': (context) => const HistoryScreen(),
+        '/nearby': (context) => const NearbyPlacesScreen(),
         // '/sos': (context) => const SosActiveScreen(), // To be implemented
       },
     );
